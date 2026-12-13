@@ -45,9 +45,8 @@ namespace sound
         void poll()
         {
             players.poll();
-            serial_midi.poll(serial::timeout_us);
-
-            if (serial_midi.is_control_change())
+            const auto has_midi_data = serial_midi.poll();
+            if (has_midi_data && serial_midi.is_control_change())
             {
                 if (const auto cc_value = static_cast<std::uint32_t>(serial_midi.get_cc_value()); cc_value > 0)
                 {
@@ -65,7 +64,7 @@ namespace sound
                 return;
             }
 
-            if (serial_midi.is_note_on())
+            if (has_midi_data && serial_midi.is_note_on())
             {
 
                 const auto now = millis();
@@ -135,9 +134,9 @@ namespace sound
             velocity_layer_range = max_velocity_float / static_cast<float>(nb_velocity_layers);
         }
 
-        void serial_poll()
+        [[nodiscard]] auto serial_poll() -> bool
         {
-            serial_midi.poll(serial::timeout_us);
+            return serial_midi.poll();
         }
 
         template <typename T>
