@@ -21,25 +21,37 @@
  * GNU General Public License for more details.
  ***************************************************************************/
 
-#include <cstdint>
+#define ARDUINOJSON_ENABLE_PROGMEM 0
 
 #include "WString.h"
 
 #include "include/Button.hpp"
+#include "include/FileSystem.hpp"
 #include "include/Led.h"
 #include "include/SoundModule.hpp"
+#include "include/config.hpp"
+
 #include "variant.h"
 #include "wiring.h"
 #include "wiring_analog.h"
 #include "wiring_constants.h"
 #include "wiring_digital.h"
 
+#include "include/JsonSerialization.hpp"
+#include <ArduinoJson.h>
 
 #undef min
 #undef max
 
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+
 namespace
 {
+
     // Constants
     constexpr auto nb_sensors = 10U;
     constexpr auto t_125ms = 125;
@@ -48,6 +60,8 @@ namespace
     constexpr auto t_1000ms = 1'000;
 
     constexpr auto volume_change_threshold = 32;
+    constexpr auto default_volume = 0.5F;
+    constexpr auto volume_step = 0.05F;
 
     // Configuration
     const std::uint32_t sample_rate = 44'100;
@@ -98,11 +112,11 @@ namespace
 
 void setup()
 {
+
+
     // Configure LEDs
     led1.initialize();
     led2.initialize();
-
-    module.init();
 
     if (!disable_leds)
     {
@@ -117,11 +131,11 @@ void setup()
 
     for (std::size_t i = 0; i < nb_sensors; ++i)
     {
-        module.serial_poll();
+        delay(10);
     }
 
 
-    // fs::FileSystem sd_dir{ "/" };
+    fs::FileSystem sd_fs{ "/" };
     // const auto files = sd_dir.list_files();
 
     // for (const auto& file : files)
@@ -132,11 +146,25 @@ void setup()
     pinMode(A10, INPUT_ANALOG);
     pinMode(CHANNEL3, INPUT);
     pinMode(CHANNEL4, INPUT);
-    prev_value = 1;
 
+
+    const auto result = sd_fs.read_file(config_file);
+    if (result.ok)
+    {
+        JsonDocument doc;
+        const auto err = deserializeJson(doc, result.data.data(), result.data.size());
+        if (!err)
+        {
+            config_params = fromJson<config::Params>(doc.as<JsonObjectConst>());
+        }
+    }
+
+
+    module.init(config_params.beep_path);
     module.set_kit(current_kit);
     module.set_nb_velocity_layers(5U);
     module.set_volume(1.);
+    module.generate_beep(sample_rate);
 }
 
 
@@ -151,8 +179,41 @@ void loop()
     if (top_button.pressed())
     {
         // current_kit = current_kit == "1" ? "2" : "1";
-        // module.set_volume(volume);
-        prev_value = value;
+        // module.set_kit(current_kit);
+        // module.print(String{ "changed state" });
+        volume = std::clamp(volume + volume_step, 0.F, 1.F);
+        module.print(String{ "Volume [+] = " });
+        module.print(String{ volume });
+        module.set_volume(volume);
+        module.play_beep();
+
+        // JsonDocument doc;
+        // JsonObject obj = doc.to<JsonObject>();
+        // toJson(config_params, obj);
+        // String str;
+        // serializeJson(doc, str);
+        // module.print(str);
+    }
+
+    if (bottom_button.pressed())
+    {
+        volume = std::clamp(volume - volume_step, 0.F, 1.F);
+        module.print(String{ "Volume [-] = " });
+        module.print(String{ volume });
+        module.set_volume(volume);
+        module.play_beep();
+    }
+
+    volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
+
+    if (abs(volume - prev_volume) > .01)
+    {
+
+        prev_volume = volume;
+        module.set_volume(volume);
+        module.print(String{ "Volume = " });
+        module.print(String{ volume });
+        // prev_adc_value = adc_value;
     }
 
     pollAudioActivityLED();

@@ -45,14 +45,16 @@ namespace fs
 
         [[nodiscard]] bool file_exists(const std::string& filename) const override
         {
+            const auto fs_file = filename + '\0';
             FILINFO info{};
-            return f_stat(filename.c_str(), &info) == FR_OK;
+            return f_stat(fs_file.c_str(), &info) == FR_OK;
         }
 
         [[nodiscard]] bool write_file(const std::string& filename, const std::vector<std::uint8_t>& data) const override
         {
+            const auto fs_file = filename + '\0';
             FIL file{};
-            if (f_open(&file, filename.c_str(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+            if (f_open(&file, fs_file.c_str(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
             {
                 return false;
             }
@@ -66,8 +68,9 @@ namespace fs
 
         [[nodiscard]] ReadResult read_file(const std::string& filename) const override
         {
+            const auto fs_file = filename + '\0';
             FIL file{};
-            if (f_open(&file, filename.c_str(), FA_READ) != FR_OK)
+            if (f_open(&file, fs_file.c_str(), FA_READ) != FR_OK)
             {
                 return {};
             }

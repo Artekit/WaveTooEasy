@@ -2,12 +2,14 @@
 
 
 #include "WString.h"
+#include "Wav.hpp"
 #include "wiring.h"
 #include <cstdint>
 
 #undef min
 #undef max
 
+#include "BeepGenerator.hpp"
 #include "HiHatManager.hpp"
 #include "Player.h"
 #include "PlayersManager.hpp"
@@ -36,8 +38,9 @@ namespace sound
     class Module
     {
     public:
-        void init()
+        void init(const std::string& beep_path)
         {
+            beep_file = beep_path;
             players.initialize(false);
             serial_midi.begin(serial::baudrate);
         }
@@ -119,6 +122,27 @@ namespace sound
             }
         }
 
+        void generate_beep(std::uint32_t sample_rate)
+        {
+            const auto filesystem = fs::FileSystem{ "/" };
+            const auto params =
+            BeepGenerator::Params<std::int16_t>{ .freq_hz = 1'000, .duration_ms = 100, .amplitude = .3, .nb_channels = 1 };
+            BeepGenerator::create_beep_file(filesystem, beep_file, sample_rate, params);
+        }
+
+        void play_beep()
+        {
+            Player* player = players.get(beep_player_index);
+            if (player == nullptr)
+            {
+                return;
+            }
+
+            player->stop();
+            player->setVolume(master_volume);
+            player->play(beep_file.c_str(), PlayMode::PlayModeNormal);
+        }
+
         void set_volume(float volume) noexcept
         {
             master_volume = volume;
@@ -148,10 +172,13 @@ namespace sound
     private:
         static constexpr auto wav_extension = std::string_view{ ".wav\0" };
         static constexpr auto max_velocity_float = 127.F;
+        std::string beep_file = "/beep.wav";
+
+        static constexpr auto beep_player_index = PlayersPool::getMaxPlayers() - 1;
 
         PlayersPool players = PlayersPool::getInstance();
         midi::serial serial_midi;
-        proc::PlayerManager<PlayersPool::getMaxPlayers()> player_manager{ &millis };
+        proc::PlayerManager<beep_player_index> player_manager{ &millis };
         proc::HiHatManager hi_hat_manager;
         float master_volume = 1.F;
         float velocity_layer_range = max_velocity_float / 1.F;
