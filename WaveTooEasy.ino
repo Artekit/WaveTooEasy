@@ -7,7 +7,7 @@
  * https://www.artekit.eu
  *
  * Modified by Jeremy Oden
- * Copyright (c) 2025 Ronna Technologies
+ * Copyright (c) 2026 Ronna Technologies
  * https://ronnatech.com
  *
  * This program is free software; you can redistribute it and/or modify
@@ -21,7 +21,19 @@
  * GNU General Public License for more details.
  ***************************************************************************/
 
+namespace __gnu_cxx
+{
+    void __verbose_terminate_handler();
+    void __verbose_terminate_handler()
+    {
+        for (;;)
+        {
+        }
+    }
+} // namespace __gnu_cxx
+
 #define ARDUINOJSON_ENABLE_PROGMEM 0
+
 
 #include "WString.h"
 
@@ -37,7 +49,7 @@
 #include "wiring_constants.h"
 #include "wiring_digital.h"
 
-#include "include/JsonSerialization.hpp"
+#include "include/reflect_json.hpp"
 #include <ArduinoJson.h>
 
 #undef min
@@ -147,6 +159,22 @@ void setup()
     pinMode(CHANNEL3, INPUT);
     pinMode(CHANNEL4, INPUT);
 
+    if (!sd_fs.file_exists(config_file))
+    {
+        config::Params default_config{};
+        JsonDocument doc;
+        reflect_json::write(default_config, doc.as<JsonVariant>());
+
+        String str;
+        serializeJson(doc, str);
+
+        std::vector<std::uint8_t> data;
+        data.resize(str.length());
+        std::copy(str.begin(), str.end(), data.begin());
+
+        sd_fs.write_file(config_file, data);
+    }
+
 
     const auto result = sd_fs.read_file(config_file);
     if (result.ok)
@@ -155,7 +183,11 @@ void setup()
         const auto err = deserializeJson(doc, result.data.data(), result.data.size());
         if (!err)
         {
-            config_params = fromJson<config::Params>(doc.as<JsonObjectConst>());
+            config::Params parsed{}; // missing keys keep these defaults
+            if (reflect_json::read(doc.as<JsonVariantConst>(), parsed))
+            {
+                config_params = parsed;
+            }
         }
     }
 
@@ -206,15 +238,15 @@ void loop()
 
     volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
 
-    if (abs(volume - prev_volume) > .01)
-    {
+    // if (abs(volume - prev_volume) > .01)
+    // {
 
-        prev_volume = volume;
-        module.set_volume(volume);
-        module.print(String{ "Volume = " });
-        module.print(String{ volume });
-        // prev_adc_value = adc_value;
-    }
+    //     prev_volume = volume;
+    //     module.set_volume(volume);
+    //     module.print(String{ "Volume = " });
+    //     module.print(String{ volume });
+    //     // prev_adc_value = adc_value;
+    // }
 
     pollAudioActivityLED();
     module.poll();
