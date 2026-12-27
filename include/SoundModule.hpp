@@ -175,6 +175,12 @@ namespace sound
 
         void play_beep()
         {
+            // Don't play beep is config is in quiet mode
+            if (config::is_quiet(config))
+            {
+                return;
+            }
+
             Player* player = players.get(beep_player_index);
             if (player == nullptr)
             {

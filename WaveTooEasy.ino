@@ -166,32 +166,32 @@ void loop()
         // current_kit = current_kit == "1" ? "2" : "1";
         // module.set_kit(current_kit);
         // module.print(String{ "changed state" });
-        volume = std::clamp(volume + volume_step, 0.F, 1.F);
-        module.print(String{ "Volume [+] = " });
-        module.print(String{ volume });
-        module.set_volume(volume);
+        // volume = std::clamp(volume + volume_step, 0.F, 1.F);
+        // module.print(String{ "Volume [+] = " });
+        // module.print(String{ volume });
+        // module.set_volume(volume);
         module.play_beep();
     }
 
     if (bottom_button.pressed())
     {
-        volume = std::clamp(volume - volume_step, 0.F, 1.F);
-        module.print(String{ "Volume [-] = " });
-        module.print(String{ volume });
-        module.set_volume(volume);
+        // volume = std::clamp(volume - volume_step, 0.F, 1.F);
+        // module.print(String{ "Volume [-] = " });
+        // module.print(String{ volume });
+        // module.set_volume(volume);
         module.play_beep();
     }
 
-    // volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
+    volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
 
-    // if (abs(volume - prev_volume) > .05)
-    // {
+    if (abs(volume - prev_volume) > .025)
+    {
 
-    //     prev_volume = volume;
-    //     module.set_volume(volume);
-    //     module.print(String{ "Volume = " });
-    //     module.print(String{ volume });
-    // }
+        prev_volume = volume;
+        module.set_volume(volume);
+        module.print(String{ "Volume = " });
+        module.print(String{ volume });
+    }
 
     pollAudioActivityLED();
     module.poll();
