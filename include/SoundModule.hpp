@@ -2,19 +2,23 @@
 
 
 #include "WString.h"
-#include "Wav.hpp"
 #include "wiring.h"
+#include <ArduinoJson.h>
 #include <cstdint>
+
 
 #undef min
 #undef max
 
 #include "BeepGenerator.hpp"
+#include "FileSystem.hpp"
 #include "HiHatManager.hpp"
 #include "Player.h"
 #include "PlayersManager.hpp"
 #include "RawPlayer.h"
 #include "SerialMIDI.hpp"
+#include "config.hpp"
+#include "reflect_json.hpp"
 
 
 #include <algorithm>
@@ -38,11 +42,50 @@ namespace sound
     class Module
     {
     public:
-        void init(const std::string& beep_path)
+        void init()
         {
-            beep_file = beep_path;
             players.initialize(false);
             serial_midi.begin(serial::baudrate);
+
+            fs::FileSystem sd_fs{ "/" };
+
+            // const auto files = sd_dir.list_files();
+
+            // for (const auto& file : files)
+            // {
+            //     print(file.c_str());
+            // }
+
+
+            if (!sd_fs.file_exists(config_file))
+            {
+                const config::Params default_config{};
+                JsonDocument doc;
+
+                if (reflect_json::write(default_config, doc.to<JsonVariant>()) && !doc.overflowed())
+                {
+                    std::vector<std::uint8_t> data(measureJson(doc));
+                    serializeJson(doc, data.data(), data.size());
+
+                    sd_fs.write_file(config_file, data);
+                }
+            }
+
+
+            const auto result = sd_fs.read_file(config_file);
+            if (result.ok)
+            {
+                JsonDocument doc;
+                const auto err = deserializeJson(doc, result.data.data(), result.data.size());
+                if (!err)
+                {
+                    config::Params parsed{}; // missing keys keep these defaults
+                    if (reflect_json::read(doc.as<JsonVariantConst>(), parsed))
+                    {
+                        config = std::move(parsed);
+                    }
+                }
+            }
         }
 
         void poll()
@@ -122,12 +165,12 @@ namespace sound
             }
         }
 
-        void generate_beep(std::uint32_t sample_rate)
+        void generate_beep(std::uint32_t sample_rate) const
         {
             const auto filesystem = fs::FileSystem{ "/" };
             const auto params =
             BeepGenerator::Params<std::int16_t>{ .freq_hz = 1'000, .duration_ms = 100, .amplitude = .3, .nb_channels = 1 };
-            BeepGenerator::create_beep_file(filesystem, beep_file, sample_rate, params);
+            BeepGenerator::create_beep_file(filesystem, config.beep_path, sample_rate, params);
         }
 
         void play_beep()
@@ -138,9 +181,10 @@ namespace sound
                 return;
             }
 
+            print(config.beep_path.c_str());
             player->stop();
             player->setVolume(master_volume);
-            player->play(beep_file.c_str(), PlayMode::PlayModeNormal);
+            player->play(config.beep_path.c_str(), PlayMode::PlayModeNormal);
         }
 
         void set_volume(float volume) noexcept
@@ -172,8 +216,7 @@ namespace sound
     private:
         static constexpr auto wav_extension = std::string_view{ ".wav\0" };
         static constexpr auto max_velocity_float = 127.F;
-        std::string beep_file = "/beep.wav";
-
+        static constexpr const char* config_file = "config.json";
         static constexpr auto beep_player_index = PlayersPool::getMaxPlayers() - 1;
 
         PlayersPool players = PlayersPool::getInstance();
@@ -183,6 +226,7 @@ namespace sound
         float master_volume = 1.F;
         float velocity_layer_range = max_velocity_float / 1.F;
         std::string kit_folder;
+        config::Params config{};
     };
 
 } // namespace sound

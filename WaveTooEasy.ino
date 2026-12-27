@@ -38,10 +38,8 @@ namespace __gnu_cxx
 #include "WString.h"
 
 #include "include/Button.hpp"
-#include "include/FileSystem.hpp"
 #include "include/Led.h"
 #include "include/SoundModule.hpp"
-#include "include/config.hpp"
 
 #include "variant.h"
 #include "wiring.h"
@@ -49,8 +47,6 @@ namespace __gnu_cxx
 #include "wiring_constants.h"
 #include "wiring_digital.h"
 
-#include "include/reflect_json.hpp"
-#include <ArduinoJson.h>
 
 #undef min
 #undef max
@@ -58,7 +54,6 @@ namespace __gnu_cxx
 
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 
 
 namespace
@@ -116,8 +111,6 @@ namespace
     float prev_volume = default_volume;
     std::string current_kit = "1";
     float volume = default_volume;
-    config::Params config_params{};
-    constexpr const char* config_file = "config.json";
 
 } // namespace
 
@@ -147,52 +140,12 @@ void setup()
     }
 
 
-    fs::FileSystem sd_fs{ "/" };
-    // const auto files = sd_dir.list_files();
-
-    // for (const auto& file : files)
-    // {
-    //     module.print(file.c_str());
-    // }
-
     pinMode(A10, INPUT_ANALOG);
     pinMode(CHANNEL3, INPUT);
     pinMode(CHANNEL4, INPUT);
 
-    if (!sd_fs.file_exists(config_file))
-    {
-        config::Params default_config{};
-        JsonDocument doc;
-        reflect_json::write(default_config, doc.as<JsonVariant>());
 
-        String str;
-        serializeJson(doc, str);
-
-        std::vector<std::uint8_t> data;
-        data.resize(str.length());
-        std::copy(str.begin(), str.end(), data.begin());
-
-        sd_fs.write_file(config_file, data);
-    }
-
-
-    const auto result = sd_fs.read_file(config_file);
-    if (result.ok)
-    {
-        JsonDocument doc;
-        const auto err = deserializeJson(doc, result.data.data(), result.data.size());
-        if (!err)
-        {
-            config::Params parsed{}; // missing keys keep these defaults
-            if (reflect_json::read(doc.as<JsonVariantConst>(), parsed))
-            {
-                config_params = parsed;
-            }
-        }
-    }
-
-
-    module.init(config_params.beep_path);
+    module.init();
     module.set_kit(current_kit);
     module.set_nb_velocity_layers(5U);
     module.set_volume(1.);
@@ -218,13 +171,6 @@ void loop()
         module.print(String{ volume });
         module.set_volume(volume);
         module.play_beep();
-
-        // JsonDocument doc;
-        // JsonObject obj = doc.to<JsonObject>();
-        // toJson(config_params, obj);
-        // String str;
-        // serializeJson(doc, str);
-        // module.print(str);
     }
 
     if (bottom_button.pressed())
@@ -236,16 +182,15 @@ void loop()
         module.play_beep();
     }
 
-    volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
+    // volume = std::clamp(static_cast<float>(adc_value) / 4096.F, 0.F, 1.F);
 
-    // if (abs(volume - prev_volume) > .01)
+    // if (abs(volume - prev_volume) > .05)
     // {
 
     //     prev_volume = volume;
     //     module.set_volume(volume);
     //     module.print(String{ "Volume = " });
     //     module.print(String{ volume });
-    //     // prev_adc_value = adc_value;
     // }
 
     pollAudioActivityLED();
